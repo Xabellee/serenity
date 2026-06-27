@@ -4,6 +4,9 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/sagernet/serenity/common/cachefile"
@@ -149,6 +152,23 @@ func (m *Manager) updateAll() {
 }
 
 func (m *Manager) update(subscription *Subscription) error {
+	if filepath.IsAbs(subscription.URL) ||
+		strings.HasPrefix(subscription.URL, "."+string(filepath.Separator)) ||
+		strings.HasPrefix(subscription.URL, ".."+string(filepath.Separator)) {
+		content, err := os.ReadFile(subscription.URL)
+		if err != nil {
+			return err
+		}
+		rawServers, err := parser.ParseSubscription(m.ctx, string(content))
+		if err != nil {
+			return err
+		}
+		subscription.rawServers = rawServers
+		m.processSubscription(subscription, true)
+		subscription.LastUpdated = time.Now()
+		m.logger.Info("updated subscription ", subscription.Name, ": ", len(subscription.rawServers), " servers")
+		return nil
+	}
 	request, err := http.NewRequest("GET", subscription.URL, nil)
 	if err != nil {
 		return err
