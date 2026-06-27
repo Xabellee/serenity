@@ -95,6 +95,73 @@ func ParseClashSubscription(_ context.Context, content string) ([]option.Outboun
 				Transport: clashTransport(trojanOption.Network, clash_outbound.HTTPOptions{}, clash_outbound.HTTP2Options{}, trojanOption.GrpcOpts, trojanOption.WSOpts),
 				Network:   clashNetworks(trojanOption.UDP),
 			}
+case constant.AnyTLS:
+			anyTLSOption := &clash_outbound.AnyTLSOption{}
+			err = decoder.Decode(proxyMapping, anyTLSOption)
+			if err != nil {
+				return nil, err
+			}
+			outbound.Type = C.TypeAnyTLS
+			outbound.Options = &option.AnyTLSOutboundOptions{
+				ServerOptions: option.ServerOptions{
+					Server:     anyTLSOption.Server,
+					ServerPort: uint16(anyTLSOption.Port),
+				},
+				Password: anyTLSOption.Password,
+				OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{
+					TLS: &option.OutboundTLSOptions{
+						Enabled:    true,
+						ALPN:       anyTLSOption.ALPN,
+						ServerName: anyTLSOption.SNI,
+						Insecure:   anyTLSOption.SkipCertVerify,
+					},
+				},
+				DialerOptions: option.DialerOptions{
+					DomainResolver: &option.DomainResolveOptions{
+						Server:   C.DNSTypeLocal,
+						Strategy: option.DomainStrategy(clashStrategy(anyTLSOption.IPVersion)),
+					},
+				},
+			}
+		case constant.Vless:
+			vlessOption := &clash_outbound.VlessOption{}
+			err = decoder.Decode(proxyMapping, vlessOption)
+			if err != nil {
+				return nil, err
+			}
+			outbound.Type = C.TypeVLESS
+			outbound.Options = &option.VLESSOutboundOptions{
+				ServerOptions: option.ServerOptions{
+					Server:     vlessOption.Server,
+					ServerPort: uint16(vlessOption.Port),
+				},
+				UUID:    vlessOption.UUID,
+				Flow:    vlessOption.Flow,
+				Network: clashNetworks(vlessOption.UDP),
+				OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{
+					TLS: &option.OutboundTLSOptions{
+						Enabled: true,
+						ALPN:    vlessOption.ALPN,
+						Reality: &option.OutboundRealityOptions{
+							Enabled:   true,
+							ShortID:   vlessOption.RealityOpts.ShortID,
+							PublicKey: vlessOption.RealityOpts.PublicKey,
+						},
+						UTLS: &option.OutboundUTLSOptions{
+							Enabled:     true,
+							Fingerprint: C.ClientFirefox,
+						},
+						ServerName: vlessOption.ServerName,
+						Insecure:   vlessOption.SkipCertVerify,
+					},
+				},
+				DialerOptions: option.DialerOptions{
+					DomainResolver: &option.DomainResolveOptions{
+						Server:   C.DNSTypeLocal,
+						Strategy: option.DomainStrategy(clashStrategy(vlessOption.IPVersion)),
+					},
+				},
+			}
 		case constant.Vmess:
 			vmessOption := &clash_outbound.VmessOption{}
 			err = decoder.Decode(proxyMapping, vmessOption)
@@ -162,6 +229,8 @@ func ParseClashSubscription(_ context.Context, content string) ([]option.Outboun
 				Username: httpOption.UserName,
 				Password: httpOption.Password,
 			}
+default:
+			continue
 		}
 		outbounds = append(outbounds, outbound)
 	}
@@ -192,6 +261,16 @@ func clashPluginName(plugin string) string {
 		return "obfs-local"
 	}
 	return plugin
+}
+
+func clashStrategy(version string) uint8 {
+	switch version {
+	case "ipv6-prefer":
+		return C.DomainStrategyPreferIPv6
+	case "ipv4-prefer":
+		return C.DomainStrategyPreferIPv4
+	}
+	return C.DomainStrategyAsIS
 }
 
 type shadowsocksPluginOptionsBuilder map[string]any
